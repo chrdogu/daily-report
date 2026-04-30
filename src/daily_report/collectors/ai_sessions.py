@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from daily_report.collectors.base import ActivityItem, CollectorResult
 from daily_report.redact import redact
@@ -40,18 +41,21 @@ def _extract_message(record: dict[str, Any], tool: str) -> AiMessage | None:
     if tool == "claude":
         kind = record.get("type")
         if kind == "summary":
-            return AiMessage(tool, "summary", str(record.get("summary", "")),
-                             _parse_iso(record.get("timestamp")))
+            return AiMessage(
+                tool, "summary", str(record.get("summary", "")), _parse_iso(record.get("timestamp"))
+            )
         if kind in {"user", "assistant"}:
             msg = record.get("message") or {}
-            return AiMessage(tool, kind, str(msg.get("content", "")),
-                             _parse_iso(record.get("timestamp")))
+            return AiMessage(
+                tool, kind, str(msg.get("content", "")), _parse_iso(record.get("timestamp"))
+            )
         return None
     if tool == "cursor":
         role = record.get("role")
         if role in {"user", "assistant"}:
-            return AiMessage(tool, role, str(record.get("content", "")),
-                             _parse_iso(record.get("createdAt")))
+            return AiMessage(
+                tool, role, str(record.get("content", "")), _parse_iso(record.get("createdAt"))
+            )
         return None
     if tool == "codex":
         if record.get("type") != "message":
@@ -59,8 +63,7 @@ def _extract_message(record: dict[str, Any], tool: str) -> AiMessage | None:
         role = record.get("role")
         if role not in {"user", "assistant"}:
             return None
-        return AiMessage(tool, role, str(record.get("text", "")),
-                         _parse_iso(record.get("ts")))
+        return AiMessage(tool, role, str(record.get("text", "")), _parse_iso(record.get("ts")))
     return None
 
 
@@ -100,9 +103,7 @@ class AiSessionCollector:
                     except OSError as exc:
                         errors.append(f"ai_sessions: {jsonl}: {exc}")
                         continue
-                    today_messages = [
-                        m for m in messages if _on_date(m.timestamp, target_date)
-                    ]
+                    today_messages = [m for m in messages if _on_date(m.timestamp, target_date)]
                     if not today_messages:
                         continue
                     items.append(_to_item(tool, jsonl, today_messages))

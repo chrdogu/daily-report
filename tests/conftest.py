@@ -4,7 +4,6 @@ from pathlib import Path
 
 import pytest
 
-
 _ENV_KEYS_TO_CLEAR = (
     "ATLASSIAN_BASE_URL",
     "ATLASSIAN_USER_EMAIL",

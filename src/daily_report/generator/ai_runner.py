@@ -24,9 +24,7 @@ def run_ai(*, prompt: str, cli: str, prompt_flag: str, timeout: int = 60) -> AiR
     except subprocess.TimeoutExpired:
         return AiRunResult(ok=False, markdown="", error=f"AI CLI timeout after {timeout}s")
     except FileNotFoundError:
-        return AiRunResult(
-            ok=False, markdown="", error=f"AI CLI not found: {cli} (PATH 확인 필요)"
-        )
+        return AiRunResult(ok=False, markdown="", error=f"AI CLI not found: {cli} (PATH 확인 필요)")
     except OSError as exc:
         return AiRunResult(ok=False, markdown="", error=f"AI CLI exec error: {exc}")
 
@@ -44,6 +42,5 @@ def fallback_markdown(prompt: str, error: str) -> str:
     return (
         f"> [!warning] AI 보고서 생성 실패: {error}\n"
         "> 아래는 수집된 raw data를 정리한 fallback 입니다.\n\n"
-        "---\n\n"
-        + prompt.split("=== Raw Data ===\n", maxsplit=1)[-1]
+        "---\n\n" + prompt.split("=== Raw Data ===\n", maxsplit=1)[-1]
     )

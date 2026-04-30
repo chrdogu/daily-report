@@ -25,7 +25,8 @@ class JiraCollector:
             return CollectorResult(items=[], errors=[f"jira: {exc}"])
 
         items: list[ActivityItem] = []
-        for issue in response.get("issues", []):
+        issues = (response or {}).get("issues") or []
+        for issue in issues:
             key = issue.get("key", "?")
             fields = issue.get("fields") or {}
             summary = fields.get("summary", "")

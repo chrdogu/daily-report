@@ -59,9 +59,7 @@ def test_publish_updates_existing_page(mocker, tmp_path: Path) -> None:  # type:
     mocker.patch("daily_report.publisher.confluence.Confluence", return_value=fake)
 
     pub = ConfluencePublisher(failed_dir=tmp_path / "failed")
-    result = pub.publish(
-        markdown="# hi", target_date_iso="2026-04-30", config=_fake_config()
-    )
+    result = pub.publish(markdown="# hi", target_date_iso="2026-04-30", config=_fake_config())
 
     assert result.ok is True
     assert fake.update_page.called
@@ -75,9 +73,7 @@ def test_publish_writes_failed_file_on_error(mocker, tmp_path: Path) -> None:  #
 
     failed_dir = tmp_path / "failed"
     pub = ConfluencePublisher(failed_dir=failed_dir)
-    result = pub.publish(
-        markdown="# hi", target_date_iso="2026-04-30", config=_fake_config()
-    )
+    result = pub.publish(markdown="# hi", target_date_iso="2026-04-30", config=_fake_config())
 
     assert result.ok is False
     assert "502" in (result.error or "")

@@ -22,7 +22,7 @@ class ConfluenceCollector:
             cql = (
                 "type = page AND contributor = currentUser() "
                 f'AND lastModified >= "{target_date.isoformat()}" '
-                'ORDER BY lastModified DESC'
+                "ORDER BY lastModified DESC"
             )
             response = client.cql(cql, limit=50)
         except Exception as exc:  # noqa: BLE001

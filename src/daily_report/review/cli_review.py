@@ -1,18 +1,19 @@
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
 
 from rich.console import Console
 from rich.markdown import Markdown
 
 
-class ReviewDecision(str, Enum):
+class ReviewDecision(StrEnum):
     APPROVED = "approved"
     CANCELLED = "cancelled"
     REGENERATE = "regenerate"
@@ -66,10 +67,8 @@ def _open_editor(text: str, *, workdir: Path) -> str:
         subprocess.run([editor, str(path)], check=False)
         return path.read_text(encoding="utf-8")
     finally:
-        try:
+        with contextlib.suppress(OSError):
             path.unlink()
-        except OSError:
-            pass
 
 
 def _detect_editor() -> str | None:

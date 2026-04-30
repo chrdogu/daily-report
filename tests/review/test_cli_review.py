@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import MagicMock
 
 from daily_report.review.cli_review import (
     ReviewDecision,
@@ -34,9 +33,7 @@ def test_edit_then_approve(mocker, tmp_path: Path) -> None:  # type: ignore[no-u
         side_effect=["e", "y"],
     )
     edited_md = "# hi (edited)"
-    mocker.patch(
-        "daily_report.review.cli_review._open_editor", return_value=edited_md
-    )
+    mocker.patch("daily_report.review.cli_review._open_editor", return_value=edited_md)
 
     outcome = review_markdown("# hi", workdir=tmp_path)
     assert outcome.decision == ReviewDecision.APPROVED

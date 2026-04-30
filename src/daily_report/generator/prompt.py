@@ -4,7 +4,6 @@ from datetime import date
 
 from daily_report.collectors.base import CollectorResult
 
-
 _KO_TEMPLATE = """\
 # {date} / {user}
 

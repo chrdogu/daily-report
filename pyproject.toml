@@ -44,6 +44,18 @@ strict = true
 ignore_missing_imports = true
 files = ["src", "tests"]
 
+# atlassian-python-api와 markdown은 type stubs를 제공하지 않아
+# 호출이 모두 untyped로 분류된다. 해당 라이브러리를 직접 호출하는
+# 모듈에서만 strict 검사를 일부 완화한다.
+[[tool.mypy.overrides]]
+module = [
+    "daily_report.collectors.jira",
+    "daily_report.collectors.confluence",
+    "daily_report.publisher.confluence",
+]
+disallow_untyped_calls = false
+warn_return_any = false
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-v --tb=short -p no:launch_testing"

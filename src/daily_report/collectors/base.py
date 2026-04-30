@@ -6,7 +6,6 @@ from dataclasses import asdict, dataclass, field
 from datetime import date
 from typing import Any, Protocol
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -33,7 +32,7 @@ class CollectorResult:
     errors: list[str]
     duration_ms: int = 0
 
-    def merge(self, other: "CollectorResult") -> "CollectorResult":
+    def merge(self, other: CollectorResult) -> CollectorResult:
         return CollectorResult(
             items=[*self.items, *other.items],
             errors=[*self.errors, *other.errors],

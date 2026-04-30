@@ -28,9 +28,7 @@ class ConfluencePublisher:
     def __init__(self, *, failed_dir: Path) -> None:
         self._failed_dir = failed_dir
 
-    def publish(
-        self, *, markdown: str, target_date_iso: str, config: Any
-    ) -> PublishResult:
+    def publish(self, *, markdown: str, target_date_iso: str, config: Any) -> PublishResult:
         try:
             client = Confluence(
                 url=config.atlassian_base_url,
@@ -96,6 +94,4 @@ class ConfluencePublisher:
         self._failed_dir.mkdir(parents=True, exist_ok=True)
         path = self._failed_dir / f"{target_date_iso}.md"
         path.write_text(markdown, encoding="utf-8")
-        (self._failed_dir / f"{target_date_iso}.error.txt").write_text(
-            error, encoding="utf-8"
-        )
+        (self._failed_dir / f"{target_date_iso}.error.txt").write_text(error, encoding="utf-8")

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from daily_report.collectors.terminal import (
@@ -16,7 +16,7 @@ def test_parse_zsh_extended_history(fixtures_dir: Path) -> None:
     entries = parse_zsh_history(raw)
     assert len(entries) == 4
     assert entries[0].command == "ls -la"
-    assert entries[0].timestamp == datetime.fromtimestamp(1761825600, tz=timezone.utc)
+    assert entries[0].timestamp == datetime.fromtimestamp(1761825600, tz=UTC)
 
 
 def test_parse_bash_history_no_timestamps(fixtures_dir: Path) -> None:

@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from daily_report.collectors.base import ActivityItem, CollectorResult
 from daily_report.redact import redact
@@ -27,7 +28,7 @@ def parse_zsh_history(raw: str) -> list[ShellEntry]:
             continue
         m = _ZSH_EXTENDED.match(line)
         if m:
-            ts = datetime.fromtimestamp(int(m.group(1)), tz=timezone.utc)
+            ts = datetime.fromtimestamp(int(m.group(1)), tz=UTC)
             entries.append(ShellEntry(command=m.group(3), timestamp=ts))
         else:
             entries.append(ShellEntry(command=line, timestamp=None))
@@ -41,7 +42,7 @@ def parse_bash_history(raw: str) -> list[ShellEntry]:
         if not line.strip():
             continue
         if line.startswith("#") and line[1:].isdigit():
-            pending_ts = datetime.fromtimestamp(int(line[1:]), tz=timezone.utc)
+            pending_ts = datetime.fromtimestamp(int(line[1:]), tz=UTC)
             continue
         entries.append(ShellEntry(command=line, timestamp=pending_ts))
         pending_ts = None
@@ -61,7 +62,7 @@ def parse_fish_history(raw: str) -> list[ShellEntry]:
             cur_ts = None
         elif s.lstrip().startswith("when:"):
             try:
-                cur_ts = datetime.fromtimestamp(int(s.split(":", 1)[1].strip()), tz=timezone.utc)
+                cur_ts = datetime.fromtimestamp(int(s.split(":", 1)[1].strip()), tz=UTC)
             except ValueError:
                 cur_ts = None
     if cur_cmd is not None:

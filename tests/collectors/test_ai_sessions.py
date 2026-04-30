@@ -19,9 +19,7 @@ from daily_report.collectors.ai_sessions import (
         ("codex_session.jsonl", "codex"),
     ],
 )
-def test_parse_session_file_returns_messages(
-    fixtures_dir: Path, filename: str, tool: str
-) -> None:
+def test_parse_session_file_returns_messages(fixtures_dir: Path, filename: str, tool: str) -> None:
     msgs = parse_session_file(fixtures_dir / filename, tool=tool)
     assert len(msgs) >= 1
     assert any(m.role == "user" for m in msgs)
