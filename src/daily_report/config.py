@@ -41,7 +41,13 @@ _REQUIRED = (
 
 
 def load_config(env_file: Path | None = None) -> Config:
-    if env_file is not None:
+    if env_file is None:
+        # CLI 진입점은 cwd의 .env만 본다 (부모 디렉토리로 walk-up 안 함).
+        # 못 찾으면 환경 변수만 사용 (CI/배포 환경 호환).
+        candidate = Path.cwd() / ".env"
+        if candidate.exists():
+            load_dotenv(candidate, override=True)
+    else:
         if not env_file.exists():
             raise ConfigError(f".env 파일을 찾을 수 없습니다: {env_file}")
         load_dotenv(env_file, override=True)

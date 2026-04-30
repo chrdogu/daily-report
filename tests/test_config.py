@@ -77,3 +77,33 @@ JIRA_PROJECT_KEYS=PROJ,INFRA, TEAM
     )
     config = load_config(env_file=tmp_path / ".env")
     assert config.jira_project_keys == ["PROJ", "INFRA", "TEAM"]
+
+
+def test_load_config_finds_env_in_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """env_file 인자 없이 호출하면 cwd의 .env를 자동 탐색해야 한다 (CLI 진입점)."""
+    write_env(
+        tmp_path,
+        """
+ATLASSIAN_BASE_URL=https://co.atlassian.net
+ATLASSIAN_USER_EMAIL=user@co.atlassian.net
+ATLASSIAN_API_TOKEN=t
+CONFLUENCE_SPACE_KEY=D
+CONFLUENCE_PARENT_PAGE_ID=1
+AI_CLI=claude
+AI_CLI_PROMPT_FLAG=-p
+USER_DISPLAY_NAME=N
+""".strip(),
+    )
+    monkeypatch.chdir(tmp_path)
+    config = load_config()
+    assert config.atlassian_base_url == "https://co.atlassian.net"
+    assert config.user_display_name == "N"
+
+
+def test_load_config_no_env_file_no_env_vars_raises(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """cwd에 .env도 없고 환경 변수도 없으면 missing 에러."""
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ConfigError, match="필수 환경 변수 누락"):
+        load_config()
