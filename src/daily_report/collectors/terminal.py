@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import hashlib
+import json
+import logging
 import os
 import re
 from collections.abc import Iterable
@@ -11,11 +14,21 @@ from typing import Any
 from daily_report.collectors.base import ActivityItem, CollectorResult
 from daily_report.redact import redact
 
+logger = logging.getLogger(__name__)
+
 
 @dataclass(frozen=True, slots=True)
 class ShellEntry:
     command: str
     timestamp: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class TerminalState:
+    """이전 collect 호출 시점의 history cursor."""
+
+    entry_count: int
+    last_entry_hash: str
 
 
 _ZSH_EXTENDED = re.compile(r"^: (\d+):(\d+);(.*)$")
@@ -90,12 +103,63 @@ def _detect_shell() -> str:
     return "bash"
 
 
+def _hash_command(command: str) -> str:
+    """state file의 cursor 식별자."""
+    return hashlib.sha256(command.encode("utf-8")).hexdigest()
+
+
+def _load_state(path: Path | None) -> TerminalState | None:
+    if path is None or not path.exists():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return TerminalState(
+            entry_count=int(data["entry_count"]),
+            last_entry_hash=str(data["last_entry_hash"]),
+        )
+    except (json.JSONDecodeError, KeyError, OSError, TypeError, ValueError):
+        logger.warning("terminal state corrupted, treating as first run: %s", path)
+        return None
+
+
+def _save_state(path: Path | None, entries: list[ShellEntry]) -> None:
+    if path is None or not entries:
+        return
+    state_data = {
+        "entry_count": len(entries),
+        "last_entry_hash": _hash_command(entries[-1].command),
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(state_data), encoding="utf-8")
+
+
+def _select_new_entries(
+    entries: list[ShellEntry],
+    state: TerminalState | None,
+    first_run_limit: int,
+) -> list[ShellEntry]:
+    """state cursor 이후 entries만 반환. cursor가 무효하면 최근 N개로 fallback."""
+    if state is not None and 0 < state.entry_count <= len(entries):
+        anchor = entries[state.entry_count - 1]
+        if _hash_command(anchor.command) == state.last_entry_hash:
+            return entries[state.entry_count :]
+    return entries[-first_run_limit:]
+
+
 class TerminalCollector:
     name = "terminal"
 
-    def __init__(self, history_path: Path | None = None, shell: str | None = None) -> None:
+    def __init__(
+        self,
+        history_path: Path | None = None,
+        shell: str | None = None,
+        state_path: Path | None = None,
+        first_run_limit: int = 100,
+    ) -> None:
         self._shell = shell or _detect_shell()
         self._path = history_path or _default_history_path(self._shell)
+        self._state_path = state_path
+        self._first_run_limit = first_run_limit
 
     def collect(self, target_date: date, config: Any) -> CollectorResult:
         if not self._path.exists():
@@ -112,8 +176,16 @@ class TerminalCollector:
             "bash": parse_bash_history,
             "fish": parse_fish_history,
         }[self._shell]
-        entries = parser(raw)
-        filtered = list(_filter_by_date(entries, target_date))
+        all_entries = parser(raw)
+
+        if self._state_path is not None:
+            state = _load_state(self._state_path)
+            new_entries = _select_new_entries(all_entries, state, self._first_run_limit)
+            _save_state(self._state_path, all_entries)
+        else:
+            new_entries = all_entries
+
+        filtered = list(_filter_by_date(new_entries, target_date))
         body = "\n".join(redact(e.command) for e in filtered)
         if not body:
             return CollectorResult(items=[], errors=[])
@@ -129,7 +201,7 @@ class TerminalCollector:
 def _filter_by_date(entries: Iterable[ShellEntry], target: date) -> Iterable[ShellEntry]:
     for e in entries:
         if e.timestamp is None:
-            yield e  # 타임스탬프 없으면 보수적으로 포함
+            yield e  # 타임스탬프 없으면 보수적으로 포함 (incremental cursor가 이미 자름)
             continue
         if e.timestamp.astimezone().date() == target:
             yield e

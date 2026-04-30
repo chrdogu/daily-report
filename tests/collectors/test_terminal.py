@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, date, datetime
 from pathlib import Path
 
 from daily_report.collectors.terminal import (
     TerminalCollector,
+    _hash_command,
     parse_bash_history,
     parse_fish_history,
     parse_zsh_history,
@@ -53,3 +55,109 @@ def test_collector_handles_missing_file(tmp_path: Path) -> None:
     result = collector.collect(target_date=date(2026, 4, 30), config=None)
     assert result.items == []
     assert any("nope" in e or "not found" in e for e in result.errors)
+
+
+def test_first_run_limits_to_recent_n(tmp_path: Path) -> None:
+    """state file 없으면 최근 N개만 포함한다 (bash history는 timestamp 없어 모두 today)."""
+    history = tmp_path / ".bash_history"
+    history.write_text("\n".join(f"echo {i}" for i in range(200)) + "\n", encoding="utf-8")
+
+    collector = TerminalCollector(
+        history_path=history,
+        shell="bash",
+        state_path=tmp_path / "state.json",
+        first_run_limit=50,
+    )
+    result = collector.collect(target_date=date.today(), config=None)
+
+    assert result.errors == []
+    assert len(result.items) == 1
+    body = result.items[0].body
+    assert body.count("\n") == 49  # 50 lines = 49 newlines
+    assert "echo 199" in body  # latest
+    assert "echo 150" in body  # boundary
+    assert "echo 149" not in body  # cut off
+    assert "echo 0" not in body
+
+
+def test_first_run_creates_state_file(tmp_path: Path) -> None:
+    history = tmp_path / ".bash_history"
+    history.write_text("\n".join(f"cmd-{i}" for i in range(10)) + "\n", encoding="utf-8")
+    state_path = tmp_path / "state.json"
+
+    collector = TerminalCollector(
+        history_path=history,
+        shell="bash",
+        state_path=state_path,
+        first_run_limit=100,
+    )
+    collector.collect(target_date=date.today(), config=None)
+
+    assert state_path.exists()
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    assert state["entry_count"] == 10
+    assert state["last_entry_hash"] == _hash_command("cmd-9")
+
+
+def test_subsequent_run_returns_only_new_entries(tmp_path: Path) -> None:
+    """기존 state가 있고 history에 새 명령이 추가되면 새 명령만 포함."""
+    history = tmp_path / ".bash_history"
+    state_path = tmp_path / "state.json"
+
+    history.write_text("\n".join(f"old-{i}" for i in range(5)) + "\n", encoding="utf-8")
+    collector = TerminalCollector(
+        history_path=history, shell="bash", state_path=state_path, first_run_limit=100
+    )
+    collector.collect(target_date=date.today(), config=None)
+
+    history.write_text(
+        "\n".join(f"old-{i}" for i in range(5)) + "\nnew-1\nnew-2\nnew-3\n",
+        encoding="utf-8",
+    )
+    result = collector.collect(target_date=date.today(), config=None)
+
+    assert result.errors == []
+    body = result.items[0].body
+    assert "new-1" in body
+    assert "new-2" in body
+    assert "new-3" in body
+    assert "old-0" not in body
+    assert "old-4" not in body
+
+
+def test_truncated_history_falls_back_to_recent_n(tmp_path: Path) -> None:
+    """state는 entry_count=200인데 history가 잘려서 50개만 남으면 fallback."""
+    history = tmp_path / ".bash_history"
+    state_path = tmp_path / "state.json"
+    state_path.write_text(
+        json.dumps({"entry_count": 200, "last_entry_hash": _hash_command("never-appears")}),
+        encoding="utf-8",
+    )
+    history.write_text("\n".join(f"cmd-{i}" for i in range(50)) + "\n", encoding="utf-8")
+
+    collector = TerminalCollector(
+        history_path=history, shell="bash", state_path=state_path, first_run_limit=20
+    )
+    result = collector.collect(target_date=date.today(), config=None)
+
+    assert result.errors == []
+    body = result.items[0].body
+    assert body.count("\n") == 19  # 20 lines
+    assert "cmd-49" in body
+    assert "cmd-30" in body
+    assert "cmd-29" not in body
+
+
+def test_no_state_path_falls_back_to_legacy_behaviour(tmp_path: Path) -> None:
+    """state_path 인자가 없으면 incremental 비활성 — 기존 동작(모든 entry 포함)."""
+    history = tmp_path / ".bash_history"
+    history.write_text("\n".join(f"cmd-{i}" for i in range(150)) + "\n", encoding="utf-8")
+
+    collector = TerminalCollector(history_path=history, shell="bash")
+    result = collector.collect(target_date=date.today(), config=None)
+
+    assert result.errors == []
+    body = result.items[0].body
+    assert body.count("\n") == 149  # 150 lines, no limit applied
+    assert "cmd-0" in body
+    assert "cmd-149" in body

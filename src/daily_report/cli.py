@@ -40,9 +40,19 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def _collectors() -> list[Collector]:
+def _collectors(config: Config | None = None) -> list[Collector]:
+    if config is None:
+        return [
+            TerminalCollector(),
+            AiSessionCollector(),
+            JiraCollector(),
+            ConfluenceCollector(),
+        ]
     return [
-        TerminalCollector(),
+        TerminalCollector(
+            state_path=config.data_dir / "state" / "terminal.json",
+            first_run_limit=config.terminal_first_run_limit,
+        ),
         AiSessionCollector(),
         JiraCollector(),
         ConfluenceCollector(),
@@ -50,7 +60,7 @@ def _collectors() -> list[Collector]:
 
 
 def _ensure_dirs(config: Config) -> None:
-    for sub in ("raw", "prompts", "drafts", "approved", "failed"):
+    for sub in ("raw", "prompts", "drafts", "approved", "failed", "state"):
         (config.data_dir / sub).mkdir(parents=True, exist_ok=True)
 
 
@@ -82,7 +92,7 @@ def run(argv: list[str] | None = None) -> int:
     console.print(f"[bold]daily-report[/bold] {date_iso} / {config.user_display_name}")
 
     results: dict[str, CollectorResult] = {}
-    for c in _collectors():
+    for c in _collectors(config):
         console.print(f"  ▸ collecting {c.name}…")
         results[c.name] = run_collector(c, target_date, config)
 
@@ -117,7 +127,7 @@ def run(argv: list[str] | None = None) -> int:
             prompt=prompt,
             cli=config.ai_cli,
             prompt_flag=config.ai_cli_prompt_flag,
-            timeout=60,
+            timeout=config.ai_cli_timeout_s,
         )
         markdown = ai.markdown if ai.ok else fallback_markdown(prompt, ai.error or "unknown")
         if not ai.ok:

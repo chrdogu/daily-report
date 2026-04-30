@@ -26,6 +26,8 @@ class Config:
     report_language: str = "ko"
     data_dir: Path = field(default_factory=lambda: Path("./data"))
     log_level: str = "INFO"
+    ai_cli_timeout_s: int = 180
+    terminal_first_run_limit: int = 100
 
 
 _REQUIRED = (
@@ -77,4 +79,16 @@ def load_config(env_file: Path | None = None) -> Config:
         report_language=os.getenv("REPORT_LANGUAGE", "ko"),
         data_dir=Path(os.getenv("DATA_DIR", "./data")),
         log_level=os.getenv("LOG_LEVEL", "INFO"),
+        ai_cli_timeout_s=_int_env("AI_CLI_TIMEOUT_S", 180),
+        terminal_first_run_limit=_int_env("TERMINAL_FIRST_RUN_LIMIT", 100),
     )
+
+
+def _int_env(key: str, default: int) -> int:
+    raw = os.getenv(key)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return int(raw.strip())
+    except ValueError as exc:
+        raise ConfigError(f"{key} 형식 오류 (정수 필요): {raw}") from exc
