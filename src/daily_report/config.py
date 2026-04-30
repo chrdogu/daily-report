@@ -1,0 +1,74 @@
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import urlparse
+
+from dotenv import load_dotenv
+
+
+class ConfigError(Exception):
+    """설정 로드/검증 실패."""
+
+
+@dataclass(frozen=True, slots=True)
+class Config:
+    atlassian_base_url: str
+    atlassian_user_email: str
+    atlassian_api_token: str
+    confluence_space_key: str
+    confluence_parent_page_id: str
+    ai_cli: str
+    ai_cli_prompt_flag: str
+    user_display_name: str
+    jira_project_keys: list[str] = field(default_factory=list)
+    report_language: str = "ko"
+    data_dir: Path = field(default_factory=lambda: Path("./data"))
+    log_level: str = "INFO"
+
+
+_REQUIRED = (
+    "ATLASSIAN_BASE_URL",
+    "ATLASSIAN_USER_EMAIL",
+    "ATLASSIAN_API_TOKEN",
+    "CONFLUENCE_SPACE_KEY",
+    "CONFLUENCE_PARENT_PAGE_ID",
+    "AI_CLI",
+    "AI_CLI_PROMPT_FLAG",
+    "USER_DISPLAY_NAME",
+)
+
+
+def load_config(env_file: Path | None = None) -> Config:
+    if env_file is not None:
+        if not env_file.exists():
+            raise ConfigError(f".env 파일을 찾을 수 없습니다: {env_file}")
+        load_dotenv(env_file, override=True)
+
+    missing = [k for k in _REQUIRED if not os.getenv(k)]
+    if missing:
+        raise ConfigError(f"필수 환경 변수 누락: {', '.join(missing)}")
+
+    base_url = os.environ["ATLASSIAN_BASE_URL"]
+    parsed = urlparse(base_url)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ConfigError(f"ATLASSIAN_BASE_URL 형식 오류: {base_url}")
+
+    raw_keys = os.getenv("JIRA_PROJECT_KEYS", "").strip()
+    project_keys = [k.strip() for k in raw_keys.split(",") if k.strip()] if raw_keys else []
+
+    return Config(
+        atlassian_base_url=base_url.rstrip("/"),
+        atlassian_user_email=os.environ["ATLASSIAN_USER_EMAIL"],
+        atlassian_api_token=os.environ["ATLASSIAN_API_TOKEN"],
+        confluence_space_key=os.environ["CONFLUENCE_SPACE_KEY"],
+        confluence_parent_page_id=os.environ["CONFLUENCE_PARENT_PAGE_ID"],
+        ai_cli=os.environ["AI_CLI"],
+        ai_cli_prompt_flag=os.environ["AI_CLI_PROMPT_FLAG"],
+        user_display_name=os.environ["USER_DISPLAY_NAME"],
+        jira_project_keys=project_keys,
+        report_language=os.getenv("REPORT_LANGUAGE", "ko"),
+        data_dir=Path(os.getenv("DATA_DIR", "./data")),
+        log_level=os.getenv("LOG_LEVEL", "INFO"),
+    )
