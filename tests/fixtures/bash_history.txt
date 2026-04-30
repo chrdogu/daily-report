@@ -1,0 +1,3 @@
+ls -la
+git status
+pytest -v

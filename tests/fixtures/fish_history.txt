@@ -1,0 +1,6 @@
+- cmd: ls -la
+  when: 1761825600
+- cmd: git status
+  when: 1761826200
+- cmd: pytest -v
+  when: 1761827400
