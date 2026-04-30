@@ -1,0 +1,68 @@
+mission:
+  title: "PM Daily Report Agent — Phase 1 (개인 보고서)"
+  goal: |
+    4명 팀의 일일 활동을 각자 PC에서 수집·AI 요약·승인 후 Confluence에 게시하는
+    CLI 도구를 만든다. 서버 배포 없음, Microsoft 365 데이터는 Phase 2에서 추가.
+
+  constraints:
+    - "서버/클라우드 호스팅 없음 — 각자 PC 수동 트리거"
+    - "Atlassian Cloud API token 외 외부 인증 도입 금지"
+    - "AI 모델은 사용자가 이미 쓰는 CLI(Claude Code/Cursor/Codex) 호출로 한정"
+    - "보고서 게시는 반드시 사용자 승인 후"
+    - "Python 3.11+, 의존성은 pyproject.toml의 4개 + dev 도구만"
+
+  done_when:
+    - "daily-report 명령 한 줄로 4개 데이터 소스(Jira, Confluence, 터미널, AI session)를 수집한다"
+    - "AI CLI 호출이 실패해도 fallback markdown으로 보고서가 생성된다"
+    - "CLI 인터랙티브 승인(y/e/r/n)이 의도대로 동작한다"
+    - "승인된 보고서가 Confluence의 'Daily Reports / {user} / YYYY-MM-DD' 경로에 게시된다"
+    - "동일 날짜 재실행 시 기존 페이지가 update된다"
+    - "전체 테스트(pytest)가 통과한다"
+    - "ruff check, mypy strict가 통과한다"
+    - "SETUP.md 가이드만으로 새 팀원이 30분 안에 첫 보고서를 게시할 수 있다"
+
+  approvals:
+    - role: user
+      when: "Confluence 게시 직전 (CLI 인터랙티브 review)"
+
+  evals:
+    - id: e2e-dry-run
+      type: rule_based
+      description: "daily-report --dry-run --collect-only 가 exit 0 으로 종료"
+    - id: tests-pass
+      type: rule_based
+      description: "pytest -v 모두 통과"
+    - id: lint-pass
+      type: rule_based
+      description: "ruff check src tests 통과"
+    - id: type-pass
+      type: rule_based
+      description: "mypy src tests 통과"
+
+  budget_hint:
+    estimated_tasks: 15
+    estimated_loc: 1500
+
+  execution_hints:
+    suggested_order: ["bootstrap", "config", "redact", "collectors", "generator", "review", "publisher", "orchestrator", "docs", "mission"]
+    tdd: true
+    commit_per_task: true
+
+  skills_needed:
+    - "python TDD"
+    - "Atlassian REST API"
+    - "subprocess management"
+    - "argparse CLI design"
+
+  artifacts:
+    - "src/daily_report/**"
+    - "tests/**"
+    - "README.md"
+    - "SETUP.md"
+    - ".env.example"
+    - "pyproject.toml"
+    - "docs/specs/2026-04-30-pm-agent-design.md"
+    - "docs/plans/2026-04-30-pm-agent.md"
+
+  version: "0.1.0"
+  author: "team"
