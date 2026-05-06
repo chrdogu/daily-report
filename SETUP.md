@@ -12,6 +12,19 @@
   - `claude` (Claude Code) — `which claude` 로 확인
   - `cursor-agent` (Cursor) — `which cursor-agent`
   - `codex` (OpenAI Codex CLI)
+- **bash 사용자**: `HISTTIMEFORMAT`을 활성화 (아래 1.1 참고). `daily-report --check`이 이 항목을 강제 검증한다.
+
+### 1.1 bash 사용자: `HISTTIMEFORMAT` 활성화
+
+bash history는 default로 timestamp가 안 붙는다. 그러면 어제 분 보고서(`daily-report --date YYYY-MM-DD`)에서 그날 친 명령을 분리할 수 없어 daily-report가 통째로 누락한다. `~/.bashrc`(또는 `~/.bash_profile`)에 추가:
+
+```bash
+export HISTTIMEFORMAT="%Y-%m-%d %H:%M:%S "
+```
+
+저장 후 새 터미널을 연다. **이미 누적된 history에는 timestamp가 안 붙는다** — 활성화 후 새로 친 명령부터 day-window가 정확히 적용된다. 며칠은 지나야 과거 분 보고서가 비어 보이지 않는다.
+
+zsh, fish 사용자는 default로 timestamp가 붙어 추가 셋업 불필요.
 
 ## 2. Atlassian API token 발급
 
@@ -69,6 +82,7 @@ AI_CLI=claude                         # 본인이 쓰는 CLI
 AI_CLI_PROMPT_FLAG=-p                 # CLI마다 다름. 아래 표 참고
 USER_DISPLAY_NAME=홍길동
 REPORT_LANGUAGE=ko
+REPORT_TZ=Asia/Seoul                  # default. 하루 경계 / today 판정에 사용
 ```
 
 ### AI CLI flag 참고표
@@ -91,6 +105,15 @@ daily-report --check
 config OK
   base_url: https://your-company.atlassian.net
   ai_cli  : claude
+  tz      : Asia/Seoul
+```
+
+bash + `HISTTIMEFORMAT` 미설정인 경우 다음과 같이 fail한다 (위 1.1 참고하여 `~/.bashrc`에 export 후 새 터미널을 연다):
+
+```
+환경 점검 실패:
+bash 환경에서 HISTTIMEFORMAT이 설정되어 있지 않습니다.
+...
 ```
 
 ## 7. 첫 보고서 작성
@@ -158,7 +181,9 @@ daily-report
 |---|---|
 | `daily-report: command not found` | venv 활성화 안 됨. `source .venv/bin/activate` |
 | `ConfigError: 필수 환경 변수 누락` | `.env` 파일 누락 또는 위치가 다름. 현재 디렉토리에 `.env` 있어야 함 |
+| `환경 점검 실패: HISTTIMEFORMAT...` | bash인데 timestamp 미설정. 위 1.1 참고. zsh/fish는 자동 통과. |
 | `jira: 401 Unauthorized` | API token 만료. 새로 발급 후 `.env` 갱신 |
 | `AI CLI not found: claude` | AI CLI가 PATH에 없음. `which claude` 확인 |
 | `confluence: 403 Forbidden` | Space 권한 없음. 관리자가 invite 필요 |
 | `confluence_publisher: 502 Bad Gateway` | 일시적. `data/failed/`에 저장됨. 나중에 retry |
+| 어제 분 보고서가 비어 있다 | bash without HISTTIMEFORMAT은 과거 entry를 분리 못함. 1.1 활성화 후 며칠 지난 시점부터 정상 동작 |

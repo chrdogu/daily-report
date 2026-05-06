@@ -9,6 +9,7 @@ from pathlib import Path
 
 from rich.console import Console
 
+from daily_report.check import verify_shell_setup
 from daily_report.collectors.ai_sessions import AiSessionCollector
 from daily_report.collectors.base import Collector, CollectorResult, run_collector
 from daily_report.collectors.confluence import ConfluenceCollector
@@ -17,7 +18,11 @@ from daily_report.collectors.terminal import TerminalCollector
 from daily_report.config import Config, ConfigError, load_config
 from daily_report.generator.ai_runner import fallback_markdown, run_ai
 from daily_report.generator.prompt import build_prompt
-from daily_report.publisher.confluence import ConfluencePublisher, PublishResult
+from daily_report.publisher.confluence import (
+    ConfluencePublisher,
+    PublishResult,
+    build_meta_banner,
+)
 from daily_report.review.cli_review import ReviewDecision, ReviewOutcome, review_markdown
 
 
@@ -81,15 +86,27 @@ def run(argv: list[str] | None = None) -> int:
     _ensure_dirs(config)
 
     if args.check:
+        shell_error = verify_shell_setup()
+        if shell_error:
+            console.print(f"[red]환경 점검 실패:[/red]\n{shell_error}")
+            return 2
         console.print("[green]config OK[/green]")
         console.print(f"  base_url: {config.atlassian_base_url}")
         console.print(f"  ai_cli  : {config.ai_cli}")
+        console.print(f"  tz      : {config.tz.key}")
         return 0
 
     target_date: date = args.date
+    today: date = datetime.now(config.tz).date()
     date_iso = target_date.isoformat()
 
-    console.print(f"[bold]daily-report[/bold] {date_iso} / {config.user_display_name}")
+    if target_date != today:
+        console.print(
+            f"[bold]daily-report[/bold] {date_iso} / {config.user_display_name} "
+            f"(작성일: {today.isoformat()})"
+        )
+    else:
+        console.print(f"[bold]daily-report[/bold] {date_iso} / {config.user_display_name}")
 
     results: dict[str, CollectorResult] = {}
     for c in _collectors(config):
@@ -117,6 +134,7 @@ def run(argv: list[str] | None = None) -> int:
     prompt = build_prompt(
         user_display_name=config.user_display_name,
         target_date=target_date,
+        today=today,
         results=results,
         language=config.report_language,
     )
@@ -144,7 +162,15 @@ def run(argv: list[str] | None = None) -> int:
         console.print("[yellow]취소됨. draft만 로컬에 보존.[/yellow]")
         return 0
 
-    (config.data_dir / "approved" / f"{date_iso}.md").write_text(outcome.markdown, encoding="utf-8")
+    banner = build_meta_banner(
+        target_date=target_date,
+        today=today,
+        user_display_name=config.user_display_name,
+        language=config.report_language,
+    )
+    final_markdown = banner + outcome.markdown
+
+    (config.data_dir / "approved" / f"{date_iso}.md").write_text(final_markdown, encoding="utf-8")
 
     if args.dry_run:
         console.print("[yellow]--dry-run: 게시 skip[/yellow]")
@@ -152,7 +178,7 @@ def run(argv: list[str] | None = None) -> int:
 
     publisher = ConfluencePublisher(failed_dir=config.data_dir / "failed")
     res: PublishResult = publisher.publish(
-        markdown=outcome.markdown, target_date_iso=date_iso, config=config
+        markdown=final_markdown, target_date_iso=date_iso, config=config
     )
     if res.ok:
         console.print(f"[green]게시 완료:[/green] {res.page_url}")

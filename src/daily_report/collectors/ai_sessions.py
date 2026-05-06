@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, tzinfo
 from pathlib import Path
 from typing import Any
 
@@ -91,6 +91,7 @@ class AiSessionCollector:
         self._roots = roots if roots is not None else _default_roots()
 
     def collect(self, target_date: date, config: Any) -> CollectorResult:
+        tz: tzinfo | None = getattr(config, "tz", None) if config is not None else None
         items: list[ActivityItem] = []
         errors: list[str] = []
         for tool, paths in self._roots.items():
@@ -103,17 +104,17 @@ class AiSessionCollector:
                     except OSError as exc:
                         errors.append(f"ai_sessions: {jsonl}: {exc}")
                         continue
-                    today_messages = [m for m in messages if _on_date(m.timestamp, target_date)]
+                    today_messages = [m for m in messages if _on_date(m.timestamp, target_date, tz)]
                     if not today_messages:
                         continue
                     items.append(_to_item(tool, jsonl, today_messages))
         return CollectorResult(items=items, errors=errors)
 
 
-def _on_date(ts: datetime | None, target: date) -> bool:
+def _on_date(ts: datetime | None, target: date, tz: tzinfo | None = None) -> bool:
     if ts is None:
         return False
-    return ts.astimezone().date() == target
+    return ts.astimezone(tz).date() == target
 
 
 def _to_item(tool: str, path: Path, messages: Iterable[AiMessage]) -> ActivityItem:

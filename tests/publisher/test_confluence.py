@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from unittest.mock import MagicMock
 
 from daily_report.publisher.confluence import (
     ConfluencePublisher,
     PublishResult,
+    build_meta_banner,
     markdown_to_storage,
 )
 
@@ -79,3 +81,45 @@ def test_publish_writes_failed_file_on_error(mocker, tmp_path: Path) -> None:  #
     assert "502" in (result.error or "")
     saved = list(failed_dir.glob("*.md"))
     assert saved and saved[0].read_text(encoding="utf-8") == "# hi"
+
+
+def test_build_meta_banner_late_report() -> None:
+    """target != today면 보고 대상 + 작성일 + 작성자가 모두 표시돼야 한다."""
+    # 2026-04-29 = 수요일, 2026-04-30 = 목요일
+    banner = build_meta_banner(
+        target_date=date(2026, 4, 29),
+        today=date(2026, 4, 30),
+        user_display_name="홍길동",
+        language="ko",
+    )
+    assert "보고 대상" in banner
+    assert "2026-04-29" in banner
+    assert "(수)" in banner
+    assert "2026-04-30" in banner
+    assert "(목)" in banner
+    assert "홍길동" in banner
+
+
+def test_build_meta_banner_same_day_omits_target() -> None:
+    """target == today면 작성일/작성자만 표시 (보고 대상 라벨 없이)."""
+    banner = build_meta_banner(
+        target_date=date(2026, 4, 30),
+        today=date(2026, 4, 30),
+        user_display_name="홍길동",
+        language="ko",
+    )
+    assert "보고 대상" not in banner
+    assert "2026-04-30" in banner
+    assert "홍길동" in banner
+
+
+def test_build_meta_banner_english() -> None:
+    banner = build_meta_banner(
+        target_date=date(2026, 4, 29),
+        today=date(2026, 4, 30),
+        user_display_name="John",
+        language="en",
+    )
+    assert "Reporting" in banner or "Report" in banner
+    assert "(Wed)" in banner
+    assert "(Thu)" in banner

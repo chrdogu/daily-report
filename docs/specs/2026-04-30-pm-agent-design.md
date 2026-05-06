@@ -181,10 +181,12 @@ class CollectorResult:
 
 | 모듈 | 핵심 동작 | 의존성 |
 |---|---|---|
-| `terminal_collector.py` | OS 분기로 history 파일 위치 탐색, 오늘 날짜로 필터 | 표준 라이브러리만 |
-| `ai_session_collector.py` | `~/.cursor/projects/*/agent-transcripts/`, `~/.claude/projects/*/`, `~/.codex/sessions/` 스캔 → jsonl 파싱 → 오늘 세션의 user message + assistant summary 추출 | 표준 라이브러리만 |
-| `jira_collector.py` | JQL: `assignee = currentUser() AND updated >= -1d` + worklog API | `atlassian-python-api` or `requests` |
-| `confluence_collector.py` | CQL: `contributor = currentUser() AND lastModified >= today` | 같음 |
+| `terminal_collector.py` | shell history 파싱. **target_date == today**면 incremental cursor + day filter. **target_date != today**면 cursor 무시, timestamp 있는 entry만 day-window. timestamp 없는 entry(= bash without HISTTIMEFORMAT)는 과거 모드에서 제외. | 표준 라이브러리만 |
+| `ai_session_collector.py` | `~/.cursor/projects/*/agent-transcripts/`, `~/.claude/projects/*/`, `~/.codex/sessions/` 스캔 → jsonl 파싱 → `target_date` 메시지의 user prompt + assistant summary 추출 | 표준 라이브러리만 |
+| `jira_collector.py` | JQL: `assignee = currentUser() AND updated >= "{target} 00:00" AND updated < "{target+1d} 00:00"` (보고 대상일 day-window) | `atlassian-python-api` |
+| `confluence_collector.py` | CQL: `contributor = currentUser() AND lastModified >= "{target} 00:00" AND lastModified < "{target+1d} 00:00"` | 같음 |
+
+day-window는 모두 `REPORT_TZ`(default `Asia/Seoul`) 기준 자정~다음 자정. JQL/CQL의 datetime 문자열은 사용자 Atlassian profile timezone에서 해석되며, 보통 OS와 동일하게 KST로 설정돼 있다고 가정한다.
 
 각 collector는 **실패해도 예외를 위로 던지지 않는다**. `errors` 리스트에만 담는다.
 
@@ -222,10 +224,11 @@ class CollectorResult:
 진입점. argparse로 옵션:
 
 - `daily-report` — 오늘 보고서 작성·게시
-- `daily-report --date 2026-04-29` — 과거 날짜 보고서
+- `daily-report --date 2026-04-29` — 과거 날짜 보고서. 단축 플래그(`--yesterday` 등)는 의도적으로 추가하지 않음(명시적 날짜가 헷갈림 적음).
 - `daily-report --dry-run` — Confluence 게시는 skip, 콘솔 출력까지만
 - `daily-report --regenerate` — 이미 있는 draft를 무시하고 다시 생성
 - `daily-report --collect-only` — raw 데이터만 모으고 종료(디버깅용)
+- `daily-report --check` — 환경 변수 + bash `HISTTIMEFORMAT` + (TODO) API 접근 검증
 
 ## 7. 데이터 흐름
 
@@ -272,10 +275,25 @@ AI_CLI_PROMPT_FLAG=-p          # CLI마다 다름
 USER_DISPLAY_NAME=김철수
 REPORT_LANGUAGE=ko             # ko | en, default ko
 
+# 보고서 시간대 (선택, default Asia/Seoul)
+REPORT_TZ=Asia/Seoul           # 하루 경계 / today 판정에 사용
+
 # 데이터 보존 (선택)
 DATA_DIR=./data
 LOG_LEVEL=INFO
 ```
+
+### 8.1 데이터 수집 범위 (day-window)
+
+모든 collector는 `target_date` 기준 timezone-aware day-window `[target 00:00 KST, target+1d 00:00 KST)`로 데이터를 가져온다. 이 범위가 **보고서가 다루는 하루**의 정의다.
+
+| 시나리오 | 동작 |
+|---|---|
+| `daily-report` (인자 없음) | `target_date = REPORT_TZ 기준 today`. 모든 collector는 today day-window. |
+| `daily-report --date 2026-04-29` (어제 분 정정) | `target_date = 2026-04-29`. Jira/Confluence는 그 날짜 day-window. terminal/ai_session은 cursor 무시하고 timestamp filter only. |
+| 작성일 ≠ 보고 대상일 | AI prompt에 두 날짜 모두 명시 + Confluence 페이지 본문 맨 위에 banner ("> **보고 대상**: 2026-04-29 (수) · **작성**: 2026-04-30 (목) · **작성자**: 홍길동"). 페이지 제목은 `target_date.isoformat()`로 일정. |
+
+bash without `HISTTIMEFORMAT` 환경에서는 timestamp가 없어 과거 분 보고서에서 bash 명령이 모두 빠진다. 이걸 막기 위해 `daily-report --check`이 bash 환경에선 `HISTTIMEFORMAT` 설정 여부를 강제 검증한다(zsh/fish는 default로 timestamp가 붙어 통과).
 
 검증: 첫 실행 시 `daily-report --check`로 환경 변수, API 접근, AI CLI 동작 확인.
 

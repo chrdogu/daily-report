@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -11,6 +12,18 @@ def write_env(path: Path, content: str) -> Path:
     env_path = path / ".env"
     env_path.write_text(content, encoding="utf-8")
     return env_path
+
+
+_BASE_ENV = """
+ATLASSIAN_BASE_URL=https://co.atlassian.net
+ATLASSIAN_USER_EMAIL=user@co.atlassian.net
+ATLASSIAN_API_TOKEN=t
+CONFLUENCE_SPACE_KEY=D
+CONFLUENCE_PARENT_PAGE_ID=1
+AI_CLI=claude
+AI_CLI_PROMPT_FLAG=-p
+USER_DISPLAY_NAME=N
+""".strip()
 
 
 def test_load_config_from_env_file(tmp_path: Path) -> None:
@@ -107,3 +120,21 @@ def test_load_config_no_env_file_no_env_vars_raises(
     monkeypatch.chdir(tmp_path)
     with pytest.raises(ConfigError, match="필수 환경 변수 누락"):
         load_config()
+
+
+def test_default_report_tz_is_asia_seoul(tmp_path: Path) -> None:
+    write_env(tmp_path, _BASE_ENV)
+    config = load_config(env_file=tmp_path / ".env")
+    assert config.tz == ZoneInfo("Asia/Seoul")
+
+
+def test_report_tz_can_be_overridden(tmp_path: Path) -> None:
+    write_env(tmp_path, _BASE_ENV + "\nREPORT_TZ=UTC\n")
+    config = load_config(env_file=tmp_path / ".env")
+    assert config.tz == ZoneInfo("UTC")
+
+
+def test_invalid_report_tz_raises(tmp_path: Path) -> None:
+    write_env(tmp_path, _BASE_ENV + "\nREPORT_TZ=Mars/Olympus\n")
+    with pytest.raises(ConfigError, match="REPORT_TZ"):
+        load_config(env_file=tmp_path / ".env")

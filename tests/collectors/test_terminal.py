@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 from daily_report.collectors.terminal import (
     TerminalCollector,
@@ -11,6 +13,10 @@ from daily_report.collectors.terminal import (
     parse_fish_history,
     parse_zsh_history,
 )
+
+
+def _config_with_tz(tz: str = "Asia/Seoul") -> SimpleNamespace:
+    return SimpleNamespace(tz=ZoneInfo(tz))
 
 
 def test_parse_zsh_extended_history(fixtures_dir: Path) -> None:
@@ -161,3 +167,108 @@ def test_no_state_path_falls_back_to_legacy_behaviour(tmp_path: Path) -> None:
     assert body.count("\n") == 149  # 150 lines, no limit applied
     assert "cmd-0" in body
     assert "cmd-149" in body
+
+
+def _make_zsh_history_for(target: date, tz: ZoneInfo, commands: list[str]) -> str:
+    """zsh extended history (`: <ts>:<dur>;<cmd>`) 형식으로 target일 정오 기준 생성."""
+    noon = datetime(target.year, target.month, target.day, 12, 0, tzinfo=tz)
+    lines: list[str] = []
+    for i, cmd in enumerate(commands):
+        ts = int((noon + timedelta(seconds=i)).timestamp())
+        lines.append(f": {ts}:0;{cmd}")
+    return "\n".join(lines) + "\n"
+
+
+def test_past_date_uses_strict_timestamp_filter(tmp_path: Path) -> None:
+    """target_date != today면 timestamp 있는 entry만 day-window로 필터한다 (cursor 무시)."""
+    tz = ZoneInfo("Asia/Seoul")
+    today_d = datetime.now(tz).date()
+    past = today_d - timedelta(days=1)
+
+    history = tmp_path / ".zsh_history"
+    parts = [
+        _make_zsh_history_for(past, tz, ["past-cmd-1", "past-cmd-2"]),
+        _make_zsh_history_for(today_d, tz, ["today-cmd-1", "today-cmd-2"]),
+    ]
+    history.write_text("".join(parts), encoding="utf-8")
+
+    collector = TerminalCollector(
+        history_path=history,
+        shell="zsh",
+        state_path=tmp_path / "state.json",
+        first_run_limit=100,
+    )
+    result = collector.collect(target_date=past, config=_config_with_tz())
+
+    assert result.errors == []
+    assert len(result.items) == 1
+    body = result.items[0].body
+    assert "past-cmd-1" in body
+    assert "past-cmd-2" in body
+    assert "today-cmd-1" not in body
+    assert "today-cmd-2" not in body
+
+
+def test_past_date_excludes_untimestamped_entries(tmp_path: Path) -> None:
+    """bash without HISTTIMEFORMAT (timestamp 없음) — 과거 날짜로 collect하면 모두 제외."""
+    history = tmp_path / ".bash_history"
+    history.write_text("\n".join(f"cmd-{i}" for i in range(20)) + "\n", encoding="utf-8")
+
+    tz = ZoneInfo("Asia/Seoul")
+    past = datetime.now(tz).date() - timedelta(days=1)
+
+    collector = TerminalCollector(
+        history_path=history,
+        shell="bash",
+        state_path=tmp_path / "state.json",
+        first_run_limit=100,
+    )
+    result = collector.collect(target_date=past, config=_config_with_tz())
+
+    assert result.errors == []
+    assert result.items == []  # 모두 timestamp 없음 → 제외
+
+
+def test_past_date_does_not_update_cursor(tmp_path: Path) -> None:
+    """과거 날짜로 collect할 때는 cursor state file을 건드리지 않아야 한다.
+
+    그래야 다음 today collect에서 incremental cursor가 새 명령만 잡는다.
+    """
+    history = tmp_path / ".bash_history"
+    history.write_text("\n".join(f"cmd-{i}" for i in range(10)) + "\n", encoding="utf-8")
+    state_path = tmp_path / "state.json"
+
+    tz = ZoneInfo("Asia/Seoul")
+    past = datetime.now(tz).date() - timedelta(days=1)
+
+    collector = TerminalCollector(
+        history_path=history,
+        shell="bash",
+        state_path=state_path,
+        first_run_limit=100,
+    )
+    collector.collect(target_date=past, config=_config_with_tz())
+
+    assert not state_path.exists()  # 과거 모드에선 state 안 씀
+
+
+def test_today_keeps_incremental_cursor_with_tz_config(tmp_path: Path) -> None:
+    """target_date == today (config.tz 기준)이면 기존 cursor 동작 유지."""
+    history = tmp_path / ".bash_history"
+    history.write_text("\n".join(f"cmd-{i}" for i in range(10)) + "\n", encoding="utf-8")
+    state_path = tmp_path / "state.json"
+
+    tz = ZoneInfo("Asia/Seoul")
+    today_d = datetime.now(tz).date()
+
+    collector = TerminalCollector(
+        history_path=history,
+        shell="bash",
+        state_path=state_path,
+        first_run_limit=100,
+    )
+    collector.collect(target_date=today_d, config=_config_with_tz())
+
+    assert state_path.exists()
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    assert state["entry_count"] == 10

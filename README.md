@@ -42,10 +42,14 @@ AI 보고서가 생성되면 콘솔에 markdown이 렌더되고 다음 프롬프
 
 ## 데이터 소스 (Phase 1)
 
-- **Jira**: 본인이 오늘 업데이트한 issue (assignee=currentUser)
-- **Confluence**: 본인이 오늘 만들거나 편집한 page
-- **터미널**: bash/zsh/fish history (오늘 실행한 명령)
-- **AI session**: Cursor / Claude Code / Codex jsonl (오늘 세션)
+- **Jira**: 본인이 보고 대상일 [00:00, +1일) 안에 업데이트한 issue (assignee=currentUser)
+- **Confluence**: 본인이 보고 대상일 [00:00, +1일) 안에 편집한 page
+- **터미널**: bash/zsh/fish history. 오늘 분은 incremental cursor, 과거 분은 timestamp 기반 day-window
+- **AI session**: Cursor / Claude Code / Codex jsonl (보고 대상일 메시지)
+
+모든 boundary는 `REPORT_TZ` (default `Asia/Seoul`) 기준. 따라서 화요일 아침에 `daily-report --date 2026-04-29`로 돌리면 **월요일 KST 자정~화요일 KST 자정** 데이터가 잡히고, 페이지 제목/본문 모두 "월요일(2026-04-29) 분"으로 표시된다.
+
+> bash 사용자는 `HISTTIMEFORMAT` 활성화가 필수다. `daily-report --check`이 검증한다. `SETUP.md` 1.1 참고.
 
 Microsoft 365 (메일/캘린더/Teams)는 Phase 2에서 추가 예정.
 

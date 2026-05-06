@@ -7,7 +7,7 @@ import os
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, tzinfo
 from pathlib import Path
 from typing import Any
 
@@ -178,14 +178,24 @@ class TerminalCollector:
         }[self._shell]
         all_entries = parser(raw)
 
-        if self._state_path is not None:
-            state = _load_state(self._state_path)
-            new_entries = _select_new_entries(all_entries, state, self._first_run_limit)
-            _save_state(self._state_path, all_entries)
-        else:
-            new_entries = all_entries
+        tz = _config_tz(config)
+        today_local = _today_in(tz)
+        is_past_run = target_date != today_local
 
-        filtered = list(_filter_by_date(new_entries, target_date))
+        if is_past_run:
+            # 과거(또는 미래) 날짜를 만들 때는 incremental cursor를 건드리지 않는다.
+            # cursor를 update하면 today 호출이 새 명령을 못 잡게 되고,
+            # cursor를 read해서 자르면 그 날 활동이 통째로 누락된다.
+            filtered = list(_filter_strict_by_date(all_entries, target_date, tz))
+        else:
+            if self._state_path is not None:
+                state = _load_state(self._state_path)
+                new_entries = _select_new_entries(all_entries, state, self._first_run_limit)
+                _save_state(self._state_path, all_entries)
+            else:
+                new_entries = all_entries
+            filtered = list(_filter_by_date(new_entries, target_date, tz))
+
         body = "\n".join(redact(e.command) for e in filtered)
         if not body:
             return CollectorResult(items=[], errors=[])
@@ -198,10 +208,38 @@ class TerminalCollector:
         return CollectorResult(items=[item], errors=[])
 
 
-def _filter_by_date(entries: Iterable[ShellEntry], target: date) -> Iterable[ShellEntry]:
+def _config_tz(config: Any) -> tzinfo | None:
+    """config.tz가 있으면 사용, 없으면 None (= astimezone(None) → local)."""
+    if config is None:
+        return None
+    tz = getattr(config, "tz", None)
+    if isinstance(tz, tzinfo):
+        return tz
+    return None
+
+
+def _today_in(tz: tzinfo | None) -> date:
+    return datetime.now(tz).date() if tz is not None else date.today()
+
+
+def _filter_by_date(
+    entries: Iterable[ShellEntry], target: date, tz: tzinfo | None
+) -> Iterable[ShellEntry]:
+    """today 모드 — timestamp 없는 entry는 cursor가 이미 잘라낸 것으로 간주하고 포함."""
     for e in entries:
         if e.timestamp is None:
-            yield e  # 타임스탬프 없으면 보수적으로 포함 (incremental cursor가 이미 자름)
+            yield e
             continue
-        if e.timestamp.astimezone().date() == target:
+        if e.timestamp.astimezone(tz).date() == target:
+            yield e
+
+
+def _filter_strict_by_date(
+    entries: Iterable[ShellEntry], target: date, tz: tzinfo | None
+) -> Iterable[ShellEntry]:
+    """과거 모드 — timestamp 있는 entry만 day-window 안에 있는지 확인."""
+    for e in entries:
+        if e.timestamp is None:
+            continue
+        if e.timestamp.astimezone(tz).date() == target:
             yield e

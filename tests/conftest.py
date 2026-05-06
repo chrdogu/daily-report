@@ -17,6 +17,9 @@ _ENV_KEYS_TO_CLEAR = (
     "REPORT_LANGUAGE",
     "DATA_DIR",
     "LOG_LEVEL",
+    "AI_CLI_TIMEOUT_S",
+    "TERMINAL_FIRST_RUN_LIMIT",
+    "REPORT_TZ",
 )
 
 

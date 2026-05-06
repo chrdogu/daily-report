@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from atlassian import Confluence
@@ -19,9 +19,13 @@ class ConfluenceCollector:
                 password=config.atlassian_api_token,
                 cloud=True,
             )
+            # CQL의 datetime은 사용자(또는 issuer) profile timezone에서 해석된다.
+            start = f"{target_date.isoformat()} 00:00"
+            end = f"{(target_date + timedelta(days=1)).isoformat()} 00:00"
             cql = (
                 "type = page AND contributor = currentUser() "
-                f'AND lastModified >= "{target_date.isoformat()}" '
+                f'AND lastModified >= "{start}" '
+                f'AND lastModified < "{end}" '
                 "ORDER BY lastModified DESC"
             )
             response = client.cql(cql, limit=50)

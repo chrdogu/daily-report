@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 import markdown as md
 from atlassian import Confluence
+
+_KO_WEEKDAYS = ("월", "화", "수", "목", "금", "토", "일")
+_EN_WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,6 +25,40 @@ def markdown_to_storage(markdown_text: str) -> str:
     return md.markdown(
         markdown_text,
         extensions=["fenced_code", "tables", "sane_lists"],
+    )
+
+
+def build_meta_banner(
+    *,
+    target_date: date,
+    today: date,
+    user_display_name: str,
+    language: str = "ko",
+) -> str:
+    """Confluence 페이지 본문 맨 위에 prepend할 메타 banner.
+
+    페이지 제목은 target_date 그대로지만, 본문에서 게시일과 보고 대상일을 명확히
+    구분해 보여줘야 "월요일에 한 일을 화요일에 올렸다"가 누구한테나 분명해진다.
+    """
+    days = _EN_WEEKDAYS if language == "en" else _KO_WEEKDAYS
+    target_label = f"{target_date.isoformat()} ({days[target_date.weekday()]})"
+    today_label = f"{today.isoformat()} ({days[today.weekday()]})"
+
+    if target_date == today:
+        if language == "en":
+            return f"> Authored on {today_label} by {user_display_name}\n\n"
+        return f"> 작성: {today_label} · 작성자: {user_display_name}\n\n"
+
+    if language == "en":
+        return (
+            f"> **Reporting day**: {target_label} · "
+            f"**Authored**: {today_label} · "
+            f"**Author**: {user_display_name}\n\n"
+        )
+    return (
+        f"> **보고 대상**: {target_label} · "
+        f"**작성**: {today_label} · "
+        f"**작성자**: {user_display_name}\n\n"
     )
 
 

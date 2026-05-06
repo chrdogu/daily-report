@@ -66,3 +66,30 @@ def test_prompt_english_when_language_en() -> None:
         language="en",
     )
     assert "Summary" in p or "summary" in p.lower()
+
+
+def test_prompt_marks_late_report_with_target_and_today() -> None:
+    """target_date != today면 prompt에 두 날짜를 모두 명시해 AI가 헷갈리지 않게 한다."""
+    p = build_prompt(
+        user_display_name="N",
+        target_date=date(2026, 4, 29),
+        today=date(2026, 4, 30),
+        results={"jira": _result([])},
+        language="ko",
+    )
+    assert "2026-04-29" in p
+    assert "2026-04-30" in p
+    assert "보고 대상일" in p
+    assert "작성일" in p
+
+
+def test_prompt_omits_meta_when_target_equals_today() -> None:
+    """같은 날이면 굳이 두 날짜를 분리해 표기하지 않는다."""
+    p = build_prompt(
+        user_display_name="N",
+        target_date=date(2026, 4, 30),
+        today=date(2026, 4, 30),
+        results={"jira": _result([])},
+        language="ko",
+    )
+    assert "보고 대상일" not in p

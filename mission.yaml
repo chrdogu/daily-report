@@ -17,6 +17,8 @@ mission:
     - "CLI 인터랙티브 승인(y/e/r/n)이 의도대로 동작한다"
     - "승인된 보고서가 Confluence의 'Daily Reports / {user} / YYYY-MM-DD' 경로에 게시된다"
     - "동일 날짜 재실행 시 기존 페이지가 update된다"
+    - "보고 대상일과 작성일이 달라도(--date로 어제 분 정정 등) 모든 collector가 보고 대상일 day-window로 데이터를 수집하고, 페이지 본문 banner에 두 날짜가 명시된다"
+    - "bash 환경에서는 daily-report --check이 HISTTIMEFORMAT 미설정을 잡아 셋업 단계에서 사일런트 데이터 손실을 방지한다"
     - "전체 테스트(pytest)가 통과한다"
     - "ruff check, mypy strict가 통과한다"
     - "SETUP.md 가이드만으로 새 팀원이 30분 안에 첫 보고서를 게시할 수 있다"

@@ -4,6 +4,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dotenv import load_dotenv
 
@@ -28,6 +29,7 @@ class Config:
     log_level: str = "INFO"
     ai_cli_timeout_s: int = 180
     terminal_first_run_limit: int = 100
+    tz: ZoneInfo = field(default_factory=lambda: ZoneInfo("Asia/Seoul"))
 
 
 _REQUIRED = (
@@ -66,6 +68,12 @@ def load_config(env_file: Path | None = None) -> Config:
     raw_keys = os.getenv("JIRA_PROJECT_KEYS", "").strip()
     project_keys = [k.strip() for k in raw_keys.split(",") if k.strip()] if raw_keys else []
 
+    tz_name = os.getenv("REPORT_TZ", "Asia/Seoul").strip() or "Asia/Seoul"
+    try:
+        tz = ZoneInfo(tz_name)
+    except ZoneInfoNotFoundError as exc:
+        raise ConfigError(f"REPORT_TZ 잘못된 timezone: {tz_name}") from exc
+
     return Config(
         atlassian_base_url=base_url.rstrip("/"),
         atlassian_user_email=os.environ["ATLASSIAN_USER_EMAIL"],
@@ -81,6 +89,7 @@ def load_config(env_file: Path | None = None) -> Config:
         log_level=os.getenv("LOG_LEVEL", "INFO"),
         ai_cli_timeout_s=_int_env("AI_CLI_TIMEOUT_S", 180),
         terminal_first_run_limit=_int_env("TERMINAL_FIRST_RUN_LIMIT", 100),
+        tz=tz,
     )
 
 
