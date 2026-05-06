@@ -1,2 +1,6 @@
-{"type":"message","role":"user","text":"테스트 추가","ts":"2026-04-30T12:00:00Z"}
-{"type":"message","role":"assistant","text":"pytest 케이스 작성","ts":"2026-04-30T12:00:05Z"}
+{"timestamp":"2026-04-30T12:00:00Z","type":"session_meta","payload":{"id":"abc","cwd":"/home/dogu/proj"}}
+{"timestamp":"2026-04-30T12:00:01Z","type":"response_item","payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"<permissions instructions>...</permissions instructions>"}]}}
+{"timestamp":"2026-04-30T12:00:02Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"테스트 추가해줘"}]}}
+{"timestamp":"2026-04-30T12:00:03Z","type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}
+{"timestamp":"2026-04-30T12:00:08Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"pytest 케이스 작성 완료"}]}}
+{"timestamp":"2026-04-30T12:00:09Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"t1"}}

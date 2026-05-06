@@ -58,4 +58,6 @@ warn_return_any = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-v --tb=short -p no:launch_testing"
+# launch_ros = ROS2 jazzy의 launch_testing_ros_pytest_entrypoint plugin (이름 다름)
+# 시스템 ROS가 깔린 환경에서 pytest hook conflict가 나서 비활성화한다.
+addopts = "-v --tb=short -p no:launch_testing -p no:launch_ros"

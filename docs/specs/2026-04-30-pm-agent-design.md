@@ -182,7 +182,7 @@ class CollectorResult:
 | 모듈 | 핵심 동작 | 의존성 |
 |---|---|---|
 | `terminal_collector.py` | shell history 파싱. **target_date == today**면 incremental cursor + day filter. **target_date != today**면 cursor 무시, timestamp 있는 entry만 day-window. timestamp 없는 entry(= bash without HISTTIMEFORMAT)는 과거 모드에서 제외. | 표준 라이브러리만 |
-| `ai_session_collector.py` | `~/.cursor/projects/*/agent-transcripts/`, `~/.claude/projects/*/`, `~/.codex/sessions/` 스캔 → jsonl 파싱 → `target_date` 메시지의 user prompt + assistant summary 추출 | 표준 라이브러리만 |
+| `ai_session_collector.py` | `~/.claude/projects/*/` (`*.jsonl`), `~/.cursor/projects/*/agent-transcripts/` (`*.txt` plain-text), `~/.codex/sessions/**/` (`*.jsonl`, response_item 신 포맷 + 옛 message 포맷) 스캔 → `target_date` 메시지의 user prompt + assistant summary 추출. Cursor txt는 메시지별 timestamp가 없어 file mtime을 day-window 기준으로 사용. | 표준 라이브러리만 |
 | `jira_collector.py` | JQL: `assignee = currentUser() AND updated >= "{target} 00:00" AND updated < "{target+1d} 00:00"` (보고 대상일 day-window) | `atlassian-python-api` |
 | `confluence_collector.py` | CQL: `contributor = currentUser() AND lastModified >= "{target} 00:00" AND lastModified < "{target+1d} 00:00"` | 같음 |
 

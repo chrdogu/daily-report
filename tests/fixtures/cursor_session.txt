@@ -1,0 +1,14 @@
+user:
+<user_query>
+버튼 컴포넌트 만들어줘
+</user_query>
+
+
+assistant:
+네, Button.tsx를 만들었습니다. 기본 variant 3개와 size 3개를 지원합니다.
+
+user:
+hover 효과는 어떻게 줘?
+
+assistant:
+Tailwind의 `hover:bg-blue-600` 같은 클래스를 사용하면 됩니다.
